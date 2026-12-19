@@ -1,0 +1,406 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  role         String    @default("STUDENT") // STUDENT | TEACHER
+  resetToken   String?
+  resetExpires DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  profile            Profile?
+  subjects           Subject[]
+  tasks              Task[]
+  evidences          TaskEvidence[]
+  schedules          StudySchedule[]
+  focusSessions      FocusSession[]
+  progressRecords    ProductivityProgress[]
+  rewardTransactions RewardTransaction[]
+  userAchievements   UserAchievement[]
+  challenges         Challenge[]
+  createdGroups      Group[]                 @relation("GroupCreator")
+  groupMemberships   GroupMembership[]
+  reviewRequestsSent ReviewRequest[]         @relation("ReviewRequester")
+  reviewRequestsGot  ReviewRequest[]         @relation("ReviewReviewer")
+  reviewHistories    ReviewHistory[]
+  notifications      Notification[]
+  restrictionSetting RestrictionSetting?
+  bypassAttempts     BypassAttempt[]
+  unlockHistories    EntertainmentUnlockHistory[]
+  auditLogs          AuditLog[]
+  assistantMessages  AssistantMessage[]
+  friendshipsSent    Friendship[]               @relation("FriendRequester")
+  friendshipsGot     Friendship[]               @relation("FriendAddressee")
+}
+
+model Profile {
+  id                          String   @id @default(cuid())
+  userId                      String   @unique
+  user                        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name                        String
+  college                     String   @default("")
+  course                      String   @default("")
+  semester                    String   @default("Semester 1")
+  academicGoals               String   @default("")
+  subjectsJson                String   @default("[]")
+  typicalStudyHours           Float    @default(4)
+  preferredSchedule           String   @default("Morning & Evening")
+  dailyTarget                 Int      @default(75)
+  focusDuration               Int      @default(25)
+  dailyEntertainmentAllowance Int      @default(60)
+  distractionCategoriesJson   String   @default("[\"Social Media\",\"Short Videos\",\"Gaming\"]")
+  accountabilityPartner       String   @default("")
+  onboardingCompleted         Boolean  @default(false)
+  rewardPoints                Int      @default(0)
+  streakDays                  Int      @default(0)
+  longestStreakDays           Int      @default(0)
+  avatarUrl                   String?
+  level                       Int      @default(1)
+  reviewReliabilityScore      Int      @default(85)
+  notificationPrefsJson       String   @default("{\"deadlines\":true,\"focus\":true,\"reviews\":true,\"rewards\":true,\"unlock\":true}")
+  aiTone                      String   @default("Encouraging Coach")
+  themeMode                   String   @default("light")
+  updatedAt                   DateTime @updatedAt
+}
+
+model Subject {
+  id                 String   @id @default(cuid())
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String
+  code               String
+  color              String   @default("purple")
+  targetHoursPerWeek Float    @default(4)
+  tasks              Task[]
+  createdAt          DateTime @default(now())
+}
+
+model Task {
+  id                 String         @id @default(cuid())
+  userId             String
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjectId          String?
+  subject            Subject?       @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  subjectName        String         @default("General")
+  code               String
+  title              String
+  description        String         @default("")
+  category           String         @default("written_assignment")
+  priority           String         @default("medium") // high | medium | low
+  difficulty         String         @default("medium") // easy | medium | hard
+  estimatedMinutes   Int            @default(45)
+  startDate          DateTime?
+  deadline           DateTime
+  status             String         @default("todo") // todo | in_progress | in_review | completed
+  progress           Int            @default(0)
+  requiredEvidence   String         @default("Screenshot, PDF, or summary notes")
+  evaluationCriteria String         @default("Complete all sections clearly")
+  reminderEnabled    Boolean        @default(true)
+  recurringRule      String         @default("none") // none | daily | weekly
+  rewardPoints       Int            @default(30)
+  subtasks           Subtask[]
+  evidences          TaskEvidence[]
+  schedules          StudySchedule[]
+  focusSessions      FocusSession[]
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+}
+
+model Subtask {
+  id        String  @id @default(cuid())
+  taskId    String
+  task      Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  title     String
+  completed Boolean @default(false)
+  sortOrder Int     @default(0)
+}
+
+model TaskEvidence {
+  id                 String              @id @default(cuid())
+  taskId             String
+  task               Task                @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId             String
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName           String
+  fileUrl            String
+  mimeType           String
+  fileSize           Int
+  description        String              @default("")
+  submissionNumber   Int                 @default(1)
+  status             String              @default("PENDING_REVIEW") // PENDING_REVIEW | VERIFIED | PARTIALLY_VERIFIED | REJECTED | MANUAL_REVIEW_REQUIRED
+  verificationResult VerificationResult?
+  reviewRequests     ReviewRequest[]
+  createdAt          DateTime            @default(now())
+}
+
+model VerificationResult {
+  id                      String       @id @default(cuid())
+  evidenceId              String       @unique
+  evidence                TaskEvidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  mode                    String       @default("DEMO") // AI | DEMO | PEER_REVIEW
+  status                  String       // PENDING_REVIEW | VERIFIED | PARTIALLY_VERIFIED | REJECTED | MANUAL_REVIEW_REQUIRED
+  score                   Int          @default(0)
+  feedback                String
+  extractionMethod        String?
+  extractedChars          Int?
+  missingRequirementsJson String       @default("[]")
+  suggestionsJson         String       @default("[]")
+  rejectionReason         String?
+  createdAt               DateTime     @default(now())
+}
+
+model StudySchedule {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId        String?
+  task          Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  title         String
+  subjectName   String   @default("Study")
+  dateKey       String   // YYYY-MM-DD
+  startTime     String   // HH:MM
+  endTime       String   // HH:MM
+  blockType     String   @default("study") // study | break | unlock_window
+  plannedMinutes Int     @default(45)
+  actualMinutes Int      @default(0)
+  completed     Boolean  @default(false)
+  isAiGenerated Boolean  @default(false)
+  createdAt     DateTime @default(now())
+}
+
+model FocusSession {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId         String?
+  task           Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  mode           String   @default("POMODORO") // POMODORO | SHORT_BREAK | LONG_BREAK | CUSTOM
+  plannedMinutes Int      @default(25)
+  actualMinutes  Int      @default(25)
+  completed      Boolean  @default(true)
+  startedAt      DateTime @default(now())
+  endedAt        DateTime @default(now())
+}
+
+model ProductivityProgress {
+  id                         String   @id @default(cuid())
+  userId                     String
+  user                       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dateKey                    String
+  dailyTarget                Int
+  weightedCompletion         Int
+  earnedEntertainmentMinutes Int
+  usedEntertainmentMinutes   Int      @default(0)
+  unlocked                   Boolean  @default(false)
+  focusMinutes               Int      @default(0)
+  tasksCompleted             Int      @default(0)
+  updatedAt                  DateTime @updatedAt
+
+  @@unique([userId, dateKey])
+}
+
+model RewardTransaction {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceType  String   // TASK_VERIFIED | CHALLENGE | FOCUS_SESSION | REDEEM
+  sourceId    String
+  pointsDelta Int
+  reason      String
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, sourceType, sourceId])
+}
+
+model Achievement {
+  id               String            @id @default(cuid())
+  key              String            @unique
+  title            String
+  description      String
+  icon             String            @default("trophy")
+  targetValue      Int               @default(1)
+  rewardPoints     Int               @default(50)
+  userAchievements UserAchievement[]
+}
+
+model UserAchievement {
+  id            String      @id @default(cuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId String
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  progress      Int         @default(0)
+  unlockedAt    DateTime?
+
+  @@unique([userId, achievementId])
+}
+
+model Challenge {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String
+  description    String
+  period         String   @default("DAILY") // DAILY | WEEKLY
+  targetSteps    Int
+  completedSteps Int      @default(0)
+  rewardPoints   Int      @default(50)
+  claimed        Boolean  @default(false)
+  dateKey        String
+  createdAt      DateTime @default(now())
+}
+
+model Group {
+  id          String            @id @default(cuid())
+  name        String
+  description String
+  topic       String            @default("General")
+  inviteCode  String            @unique
+  creatorId   String
+  creator     User              @relation("GroupCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  memberships GroupMembership[]
+  challenges  GroupChallenge[]
+  createdAt   DateTime          @default(now())
+}
+
+model GroupMembership {
+  id       String   @id @default(cuid())
+  groupId  String
+  group    Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role     String   @default("MEMBER") // OWNER | MEMBER
+  joinedAt DateTime @default(now())
+
+  @@unique([groupId, userId])
+}
+
+model GroupChallenge {
+  id            String   @id @default(cuid())
+  groupId       String
+  group         Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  title         String
+  description   String
+  targetMinutes Int      @default(300)
+  rewardPoints  Int      @default(150)
+  endsAt        DateTime
+  createdAt     DateTime @default(now())
+}
+
+model ReviewRequest {
+  id          String          @id @default(cuid())
+  evidenceId  String
+  evidence    TaskEvidence    @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  requesterId String
+  requester   User            @relation("ReviewRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  reviewerId  String
+  reviewer    User            @relation("ReviewReviewer", fields: [reviewerId], references: [id], onDelete: Cascade)
+  status      String          @default("AWAITING_REVIEW") // AWAITING_REVIEW | APPROVED | REJECTED | NEEDS_RESUBMISSION
+  note        String          @default("")
+  histories   ReviewHistory[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model ReviewHistory {
+  id              String        @id @default(cuid())
+  reviewRequestId String
+  reviewRequest   ReviewRequest @relation(fields: [reviewRequestId], references: [id], onDelete: Cascade)
+  reviewerId      String
+  reviewer        User          @relation(fields: [reviewerId], references: [id], onDelete: Cascade)
+  decision        String        // APPROVED | REJECTED | NEEDS_RESUBMISSION
+  feedback        String
+  createdAt       DateTime      @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   // DEADLINE | FOCUS | EVIDENCE | REVIEW | REWARD | UNLOCK | GROUP
+  title     String
+  message   String
+  link      String   @default("/")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model RestrictionSetting {
+  id                      String   @id @default(cuid())
+  userId                  String   @unique
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  blockedDomainsJson      String   @default("[\"youtube.com\",\"instagram.com\",\"reddit.com\",\"netflix.com\"]")
+  blockedCategoriesJson   String   @default("[\"Social Media\",\"Short Videos\",\"Streaming\",\"Gaming\"]")
+  scheduleStart           String   @default("08:00")
+  scheduleEnd             String   @default("21:00")
+  strictMode              Boolean  @default(true)
+  emergencyPassesPerWeek  Int      @default(2)
+  emergencyDurationMins   Int      @default(10)
+  updatedAt               DateTime @updatedAt
+}
+
+model BypassAttempt {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  target            String
+  source            String   @default("WEB_SIMULATION") // WEB_SIMULATION | EXTENSION | ANDROID
+  reason            String
+  wasEmergencyAccess Boolean @default(false)
+  createdAt         DateTime @default(now())
+}
+
+model EntertainmentUnlockHistory {
+  id                 String   @id @default(cuid())
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dateKey            String
+  earnedMinutes      Int
+  weightedCompletion Int
+  dailyTarget        Int
+  unlockedAt         DateTime @default(now())
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action       String
+  entityType   String
+  entityId     String
+  metadataJson String   @default("{}")
+  createdAt    DateTime @default(now())
+}
+
+model AssistantMessage {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sender       String   // user | assistant
+  text         String
+  mode         String   @default("DEMO") // AI | DEMO
+  metadataJson String   @default("{}")
+  createdAt    DateTime @default(now())
+}
+
+model Friendship {
+  id          String   @id @default(cuid())
+  requesterId String
+  requester   User     @relation("FriendRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addresseeId String
+  addressee   User     @relation("FriendAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+  status      String   @default("PENDING") // PENDING | ACCEPTED | DECLINED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([requesterId, addresseeId])
+}
